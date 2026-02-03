@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador de Áudio Psicodélico</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            cursor: none; /* Cursor escondido por padrão */
+        }
+        canvas {
+            display: block;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        #ui-layer {
+            position: absolute;
+            z-index: 10;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+        .interactive-area {
+            pointer-events: auto;
+        }
+        @keyframes pulse-glow {
+            0% { box-shadow: 0 0 0 0 rgba(147, 51, 234, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(147, 51, 234, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(147, 51, 234, 0); }
+        }
+        .btn-start {
+            animation: pulse-glow 2s infinite;
+        }
+        /* Checkbox customizado */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #68D391;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #68D391;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="visualizerCanvas"></canvas>
+
+    <div id="ui-layer" class="flex flex-col justify-between p-6 h-screen opacity-100">
+        
+        <!-- Cabeçalho (some ao iniciar) -->
+        <div id="headerUi" class="flex justify-between items-start interactive-area transition-opacity duration-500">
+            <div>
+                <h1 class="text-white text-2xl font-bold tracking-widest uppercase opacity-80">Sonograma Visual</h1>
+                <p class="text-purple-300 text-xs tracking-wider">Modo de Gravação Automático</p>
+            </div>
+            <div class="text-right flex gap-2">
+                <div class="bg-gray-800/80 p-2 rounded border border-gray-600 flex items-center gap-2">
+                    <span class="text-xs text-white uppercase font-bold">Troca no Silêncio (500ms)</span>
+                    <input type="checkbox" id="autoSwitchCheck" checked class="accent-purple-500 w-4 h-4 cursor-pointer">
+                </div>
+                <button id="fullscreenBtn" class="bg-gray-800 hover:bg-gray-700 text-white px-3 py-1 rounded text-sm border border-gray-600 transition">
+                    Tela Cheia
+                </button>
+            </div>
+        </div>
+
+        <!-- Tela de Início -->
+        <div id="startScreen" class="absolute inset-0 flex items-center justify-center bg-black/90 backdrop-blur-md interactive-area transition-opacity duration-500 z-50">
+            <div class="text-center">
+                <div class="mb-6 text-purple-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto mb-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                    </svg>
+                    <p class="text-lg">Permitir acesso ao Microfone</p>
+                </div>
+                <button id="startBtn" class="btn-start bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-bold py-4 px-10 rounded-full text-xl shadow-lg transform transition hover:scale-105 cursor-pointer">
+                    INICIAR GRAVAÇÃO
+                </button>
+                <p class="mt-4 text-gray-400 text-sm max-w-md mx-auto">
+                    Ao clicar, a interface sumirá.<br>
+                    <strong>O visual mudará automaticamente após 500ms de silêncio.</strong><br>
+                    Mova o mouse para ver os controles novamente.
+                </p>
+            </div>
+        </div>
+
+        <!-- Controles Inferiores -->
+        <div id="controls" class="interactive-area opacity-0 transition-opacity duration-500 bg-gray-900/60 backdrop-blur-md p-4 rounded-xl border border-white/10 max-w-5xl mx-auto w-full mb-4">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div>
+                    <label class="block text-gray-300 text-xs mb-1 uppercase font-bold">Estilo Visual</label>
+                    <select id="styleSelect" class="w-full bg-gray-800 text-white text-sm rounded border border-gray-600 p-2 focus:outline-none focus:border-purple-500 cursor-pointer">
+                        <option value="mandala">Mandala Cósmica</option>
+                        <option value="wave">Onda de Frequência</option>
+                        <option value="particles">Explosão de Partículas</option>
+                        <option value="bars">Círculo de Barras</option>
+                        <option value="tunnel">Túnel Neon</option>
+                        <option value="matrix">Matriz Digital</option>
+                        <option value="lotus">Flor de Lótus</option>
+                        <option value="chaos">Caos Elétrico</option>
+                    </select>
+                </div>
+                <!-- Novo controle para o gráfico inferior -->
+                <div>
+                    <label class="block text-gray-300 text-xs mb-1 uppercase font-bold">Gráfico Inferior</label>
+                    <select id="bottomGraphSelect" class="w-full bg-gray-800 text-white text-sm rounded border border-gray-600 p-2 focus:outline-none focus:border-purple-500 cursor-pointer">
+                        <option value="frequency" selected>Espectro (Barras)</option>
+                        <option value="wave">Onda Sonora (Linha)</option>
+                        <option value="none">Nenhum</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-gray-300 text-xs mb-1 uppercase font-bold">Sensibilidade</label>
+                    <input type="range" id="sensitivity" min="0.5" max="4.0" step="0.1" value="2.0" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-purple-500">
+                </div>
+                <div>
+                    <label class="block text-gray-300 text-xs mb-1 uppercase font-bold">Ciclo de Cores</label>
+                    <input type="range" id="colorSpeed" min="0" max="5" step="0.1" value="1.5" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-blue-500">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('visualizerCanvas');
+        const ctx = canvas.getContext('2d');
+        const startBtn = document.getElementById('startBtn');
+        const startScreen = document.getElementById('startScreen');
+        const controls = document.getElementById('controls');
+        const headerUi = document.getElementById('headerUi');
+        const fullscreenBtn = document.getElementById('fullscreenBtn');
+        const styleSelect = document.getElementById('styleSelect');
+        const bottomGraphSelect = document.getElementById('bottomGraphSelect');
+        const sensitivityInput = document.getElementById('sensitivity');
+        const colorSpeedInput = document.getElementById('colorSpeed');
+        const autoSwitchCheck = document.getElementById('autoSwitchCheck');
+
+        let audioContext, analyser, dataArray, waveArray, source;
+        let isRunning = false;
+        let hue = 0;
+        let rotation = 0;
+        let particles = [];
+        let animationId;
+        
+        // Controle de silêncio e troca
+        let silenceStartTime = 0;
+        let isSilent = false;
+        let hasSwitchedInSilence = false;
+        const SILENCE_THRESHOLD = 3; // Reduzido de 10 para 3 para detectar apenas silêncio real
+        const SILENCE_DURATION_TRIGGER = 500; // ms
+
+        const STYLES = ['mandala', 'wave', 'particles', 'bars', 'tunnel', 'matrix', 'lotus', 'chaos'];
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        async function setupAudio() {
+            try {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 2048; 
+                analyser.smoothingTimeConstant = 0.85; 
+                
+                const bufferLength = analyser.frequencyBinCount;
+                dataArray = new Uint8Array(bufferLength);
+                waveArray = new Uint8Array(analyser.fftSize); 
+                
+                source = audioContext.createMediaStreamSource(stream);
+                source.connect(analyser);
+                
+                isRunning = true;
+                
+                // Esconder tudo imediatamente
+                startScreen.style.opacity = '0';
+                setTimeout(() => startScreen.style.display = 'none', 500);
+                controls.style.opacity = '0';
+                headerUi.style.opacity = '0';
+                document.body.style.cursor = 'none';
+                
+                animate(performance.now());
+            } catch (err) {
+                alert('Erro ao acessar microfone. Verifique permissões.');
+            }
+        }
+
+        class Particle {
+            constructor(x, y, speed, color, size, type = 'normal') {
+                this.x = x;
+                this.y = y;
+                this.angle = Math.random() * Math.PI * 2;
+                this.speed = speed * (Math.random() * 0.5 + 0.5);
+                this.vx = Math.cos(this.angle) * this.speed;
+                this.vy = Math.sin(this.angle) * this.speed;
+                this.color = color;
+                this.size = size;
+                this.life = 1.0;
+                this.decay = Math.random() * 0.02 + 0.01;
+                this.type = type;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.life -= this.decay;
+                this.size *= 0.96;
+            }
+
+            draw(ctx) {
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                if (this.type === 'square') {
+                    ctx.fillRect(this.x - this.size/2, this.y - this.size/2, this.size, this.size);
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        function createExplosion(intensity, type = 'normal') {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const count = Math.floor(intensity / 8);
+            
+            for (let i = 0; i < count; i++) {
+                const color = `hsl(${hue + Math.random() * 60}, 100%, 70%)`;
+                particles.push(new Particle(centerX, centerY, intensity * 0.25, color, Math.random() * 6 + 2, type));
+            }
+        }
+
+        function switchStyleRandomly() {
+            // Troca o estilo principal
+            const currentStyle = styleSelect.value;
+            let newStyle = currentStyle;
+            while (newStyle === currentStyle) {
+                const randomIndex = Math.floor(Math.random() * STYLES.length);
+                newStyle = STYLES[randomIndex];
+            }
+            styleSelect.value = newStyle;
+
+            // Troca o gráfico inferior (se não estiver desligado)
+            const currentBottom = bottomGraphSelect.value;
+            if (currentBottom !== 'none') {
+                bottomGraphSelect.value = (currentBottom === 'frequency') ? 'wave' : 'frequency';
+            }
+            
+            // Efeito visual de transição
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function animate(timestamp) {
+            if (!isRunning) return;
+            animationId = requestAnimationFrame(animate);
+            analyser.getByteFrequencyData(dataArray);
+
+            // --- Lógica de Troca por Silêncio ---
+            if (autoSwitchCheck.checked) {
+                // Calcular volume médio
+                let sum = 0;
+                // Otimização: ler apenas parte do array para performance
+                const length = dataArray.length;
+                for(let i=0; i<length; i+=4) sum += dataArray[i];
+                const averageVolume = sum / (length / 4);
+
+                if (averageVolume < SILENCE_THRESHOLD) {
+                    if (!isSilent) {
+                        // Silêncio começou agora
+                        isSilent = true;
+                        silenceStartTime = timestamp;
+                        hasSwitchedInSilence = false;
+                    } else {
+                        // Já estava em silêncio, verificar duração
+                        if (!hasSwitchedInSilence && (timestamp - silenceStartTime > SILENCE_DURATION_TRIGGER)) {
+                            switchStyleRandomly();
+                            hasSwitchedInSilence = true; // Garante que troca só uma vez por silêncio
+                        }
+                    }
+                } else {
+                    // Som detectado
+                    isSilent = false;
+                    hasSwitchedInSilence = false;
+                }
+            }
+            // ------------------------------------
+
+            const style = styleSelect.value;
+            let trail = 0.15;
+            if (style === 'matrix') trail = 0.05; 
+            if (style === 'chaos') trail = 0.25; 
+
+            ctx.fillStyle = `rgba(0, 0, 0, ${trail})`; 
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+            const sensitivity = parseFloat(sensitivityInput.value);
+            const colorSpeed = parseFloat(colorSpeedInput.value);
+
+            let bassSum = 0;
+            for(let i = 0; i < 15; i++) bassSum += dataArray[i];
+            const bassAvg = bassSum / 15;
+            const isBeat = bassAvg > 145; 
+
+            hue += colorSpeed + (bassAvg / 200); 
+            rotation += 0.002 + (bassAvg / 15000);
+
+            if (isBeat) {
+                if (style === 'particles') createExplosion(bassAvg);
+                if (style === 'chaos' && Math.random() > 0.7) createExplosion(bassAvg, 'square');
+            }
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            if (style !== 'matrix' && style !== 'bars') ctx.rotate(rotation);
+
+            switch (style) {
+                case 'mandala': drawMandala(dataArray, sensitivity, bassAvg); break;
+                case 'wave': drawCircularWave(dataArray, sensitivity); break;
+                case 'particles': drawParticlesMode(dataArray, sensitivity); break;
+                case 'bars': drawBarsCircle(dataArray, sensitivity, bassAvg); break;
+                case 'tunnel': drawNeonTunnel(dataArray, sensitivity, bassAvg); break;
+                case 'matrix': drawMatrix(dataArray, sensitivity, bassAvg); break;
+                case 'lotus': drawLotus(dataArray, sensitivity, bassAvg); break;
+                case 'chaos': drawChaos(dataArray, sensitivity, bassAvg); break;
+            }
+            ctx.restore();
+
+            // --- DESENHAR GRÁFICO INFERIOR ---
+            const bottomType = bottomGraphSelect.value;
+            if (bottomType !== 'none') {
+                if (bottomType === 'frequency') {
+                    drawBottomSpectrum(dataArray);
+                } else if (bottomType === 'wave') {
+                    analyser.getByteTimeDomainData(waveArray);
+                    drawBottomWave(waveArray);
+                }
+            }
+            // -------------------------------
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.update();
+                p.draw(ctx);
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        // --- RENDERIZADORES INFERIORES ---
+
+        function drawBottomSpectrum(data) {
+            // Desenha barras de frequência na parte inferior
+            const barCount = 100; // Número de barras
+            const step = Math.floor(data.length / 2 / barCount); // Usamos metade do espectro (o mais audível)
+            const barWidth = canvas.width / barCount;
+            
+            ctx.fillStyle = `hsla(${hue}, 100%, 50%, 0.4)`; // Cor semitransparente
+            
+            for (let i = 0; i < barCount; i++) {
+                const value = data[i * step];
+                const barHeight = (value / 255) * (canvas.height * 0.25); // Altura máx 25% da tela
+                
+                const x = i * barWidth;
+                const y = canvas.height - barHeight;
+                
+                ctx.fillRect(x, y, barWidth - 1, barHeight);
+            }
+        }
+
+        function drawBottomWave(data) {
+            // Desenha a forma de onda (linha)
+            ctx.beginPath();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = `hsla(${hue + 180}, 100%, 70%, 0.6)`;
+            
+            const sliceWidth = canvas.width / data.length;
+            let x = 0;
+            
+            for (let i = 0; i < data.length; i++) {
+                const v = data[i] / 128.0;
+                // Centraliza na parte inferior (85% da altura)
+                const y = (v * (canvas.height * 0.15)/2) + (canvas.height * 0.88); 
+                
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+                
+                x += sliceWidth;
+            }
+            ctx.stroke();
+        }
+
+        // --- RENDERIZADORES PRINCIPAIS ---
+
+        function drawMandala(data, sensitivity, bassAvg) {
+            const bars = 100;
+            const step = Math.floor(data.length / bars);
+            const radiusBase = Math.min(canvas.width, canvas.height) / 8;
+            for (let i = 0; i < bars; i++) {
+                const value = data[i * step] * sensitivity;
+                const angle = (Math.PI * 2 * i) / bars;
+                const barHeight = value * 1.5 + (bassAvg * 0.5);
+                ctx.save();
+                ctx.rotate(angle);
+                ctx.strokeStyle = `hsl(${hue + (i * 3)}, 80%, 60%)`;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(0, radiusBase);
+                ctx.quadraticCurveTo(10, radiusBase + barHeight / 2, 0, radiusBase + barHeight);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        function drawCircularWave(data, sensitivity) {
+            const radius = Math.min(canvas.width, canvas.height) / 4;
+            ctx.beginPath();
+            const samples = 120;
+            const step = Math.floor(data.length / samples);
+            for (let i = 0; i <= samples; i++) {
+                const value = data[(i % samples) * step] * sensitivity;
+                const angle = (Math.PI * 2 * i) / samples;
+                const r = radius + value;
+                const x = Math.cos(angle) * r;
+                const y = Math.sin(angle) * r;
+                i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.strokeStyle = `hsl(${hue}, 100%, 50%)`;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            const grad = ctx.createRadialGradient(0,0,radius/2, 0,0,radius*2);
+            grad.addColorStop(0, `hsla(${hue+45}, 100%, 50%, 0.1)`);
+            grad.addColorStop(1, `hsla(${hue}, 100%, 50%, 0.6)`);
+            ctx.fillStyle = grad;
+            ctx.fill();
+        }
+
+        function drawParticlesMode(data, sensitivity) {
+             let bassSum = 0; for(let i=0; i<10; i++) bassSum += data[i];
+             const pulse = (bassSum / 10) * sensitivity * 0.5;
+             ctx.beginPath();
+             ctx.arc(0, 0, 20 + pulse, 0, Math.PI * 2);
+             ctx.fillStyle = `hsl(${hue}, 70%, 50%)`;
+             ctx.fill();
+             ctx.beginPath();
+             ctx.arc(0, 0, 30 + pulse * 1.5, 0, Math.PI * 2);
+             ctx.strokeStyle = `white`;
+             ctx.stroke();
+        }
+
+        function drawBarsCircle(data, sensitivity, bassAvg) {
+            const bars = 64;
+            const radius = Math.min(canvas.width, canvas.height) / 6;
+            const step = Math.floor(data.length / bars);
+            for (let i = 0; i < bars; i++) {
+                const value = data[i * step] * sensitivity * 1.2;
+                const angle = (Math.PI * 2 * i) / bars;
+                ctx.save();
+                ctx.rotate(angle);
+                ctx.fillStyle = `hsl(${hue + (i * 5)}, 100%, 50%)`;
+                ctx.fillRect(radius, -2, value, 4);
+                ctx.fillStyle = `hsla(${hue + (i * 5)}, 100%, 50%, 0.3)`;
+                ctx.fillRect(radius - (value/3), -1, value/3, 2);
+                if (value > 100) {
+                    ctx.fillStyle = 'white';
+                    ctx.beginPath();
+                    ctx.arc(radius + value + 5, 0, 2, 0, Math.PI*2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+        }
+
+        function drawNeonTunnel(data, sensitivity, bassAvg) {
+            const shapes = 10;
+            const maxRadius = Math.min(canvas.width, canvas.height) * 0.8;
+            ctx.lineWidth = 3;
+            for (let i = 0; i < shapes; i++) {
+                const dataIndex = i * 5;
+                const value = data[dataIndex] * sensitivity;
+                const r = (i + 1) * (maxRadius / shapes) + (bassAvg * 0.2);
+                const rot = (i % 2 === 0 ? 1 : -1) * (performance.now() * 0.001);
+                ctx.save();
+                ctx.rotate(rot);
+                ctx.strokeStyle = `hsl(${hue + (i * 20)}, 100%, 50%)`;
+                ctx.beginPath();
+                for(let j=0; j<6; j++) {
+                    const a = (Math.PI * 2 * j) / 6;
+                    const d = r + (value * 0.2);
+                    const x = Math.cos(a) * d;
+                    const y = Math.sin(a) * d;
+                    j === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        function drawMatrix(data, sensitivity, bassAvg) {
+            ctx.rotate(-rotation); 
+            const cols = 20;
+            const rows = 10;
+            const spacingX = canvas.width / cols;
+            const spacingY = canvas.height / rows;
+            const startX = -canvas.width / 2;
+            const startY = -canvas.height / 2;
+            for(let x=0; x<cols; x++) {
+                for(let y=0; y<rows; y++) {
+                    const index = (x + y * cols) % 100;
+                    const value = data[index] * sensitivity;
+                    if (value > 50) {
+                        const size = (value / 255) * spacingX * 0.8;
+                        const posX = startX + x * spacingX + spacingX/2;
+                        const posY = startY + y * spacingY + spacingY/2;
+                        ctx.fillStyle = `hsl(${hue + x * 10}, 100%, ${value/3}%)`;
+                        ctx.fillRect(posX - size/2, posY - size/2, size, size);
+                    }
+                }
+            }
+        }
+
+        function drawLotus(data, sensitivity, bassAvg) {
+            const petals = 12;
+            const step = Math.floor(data.length / petals);
+            for(let i=0; i<petals; i++) {
+                const value = data[i * step] * sensitivity;
+                const angle = (Math.PI * 2 * i) / petals;
+                ctx.save();
+                ctx.rotate(angle);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                const petalLen = value * 1.5 + 50;
+                const petalWidth = value * 0.5;
+                ctx.fillStyle = `hsla(${hue + i * 15}, 80%, 60%, 0.6)`;
+                ctx.strokeStyle = `hsl(${hue + i * 15}, 100%, 80%)`;
+                ctx.quadraticCurveTo(petalWidth, petalLen/2, 0, petalLen);
+                ctx.quadraticCurveTo(-petalWidth, petalLen/2, 0, 0);
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+            }
+            ctx.beginPath();
+            ctx.arc(0, 0, bassAvg * 0.5, 0, Math.PI*2);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+        }
+
+        function drawChaos(data, sensitivity, bassAvg) {
+            const points = 20;
+            const radius = Math.min(canvas.width, canvas.height) * 0.4;
+            ctx.beginPath();
+            for(let i=0; i<points; i++) {
+                const value = data[i * 4] * sensitivity;
+                const angle = (Math.PI * 2 * i) / points;
+                const r = radius + (value * Math.sin(performance.now() * 0.01 + i));
+                const x = Math.cos(angle) * r;
+                const y = Math.sin(angle) * r;
+                if (i===0) ctx.moveTo(x,y);
+                else ctx.lineTo(x,y);
+                if (bassAvg > 150 && i % 2 === 0) {
+                    ctx.save();
+                    ctx.strokeStyle = `hsla(${hue}, 100%, 50%, 0.2)`;
+                    ctx.beginPath();
+                    ctx.moveTo(0,0);
+                    ctx.lineTo(x,y);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            }
+            ctx.closePath();
+            ctx.strokeStyle = `hsl(${hue + 180}, 100%, 70%)`;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+        }
+
+        startBtn.addEventListener('click', setupAudio);
+        
+        fullscreenBtn.addEventListener('click', () => {
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+            else document.exitFullscreen();
+        });
+
+        let hideTimeout;
+        const showUI = () => {
+            if (!isRunning) return;
+            controls.style.opacity = '1';
+            headerUi.style.opacity = '1';
+            document.body.style.cursor = 'default';
+            clearTimeout(hideTimeout);
+            hideTimeout = setTimeout(() => {
+                if (isRunning) {
+                    controls.style.opacity = '0';
+                    headerUi.style.opacity = '0';
+                    document.body.style.cursor = 'none';
+                }
+            }, 3000);
+        };
+
+        document.body.addEventListener('mousemove', showUI);
+        document.body.addEventListener('click', showUI);
+
+    </script>
+</body>
+</html>
